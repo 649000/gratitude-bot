@@ -4,7 +4,13 @@ import uuid
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackContext
 
-from app.telegram.handlers.db import delete_entry, get_entry_by_id, get_session, star_entry
+from app.telegram.handlers.db import (
+    delete_entry,
+    get_entry_by_id,
+    get_session,
+    get_user_by_telegram_id,
+    star_entry,
+)
 from app.telegram.messages import (
     EMOJI_STAR,
     ENTRY_REMOVED,
@@ -18,16 +24,21 @@ logger = logging.getLogger(__name__)
 
 async def star_callback(update: Update, context: CallbackContext) -> None:
     query = update.callback_query
-    await query.answer()
+    if not query or not query.data or not update.effective_user:
+        return
     entry_id = uuid.UUID(query.data.split(":", 1)[1])
 
     async with get_session() as session:
-        entry = await get_entry_by_id(session, entry_id)
+        db_user = await get_user_by_telegram_id(session, update.effective_user.id)
+        if not db_user:
+            await query.answer(ENTRY_VANISHED)
+            return
+        entry = await get_entry_by_id(session, entry_id, db_user.id)
         if not entry:
             await query.answer(ENTRY_VANISHED)
             return
         was_starred = entry.starred
-        await star_entry(session, entry_id, starred=not was_starred)
+        await star_entry(session, entry_id, db_user.id, starred=not was_starred)
         newly_starred = not was_starred
 
     old_markup = query.message.reply_markup
@@ -55,15 +66,21 @@ async def star_callback(update: Update, context: CallbackContext) -> None:
 
 async def delete_callback(update: Update, context: CallbackContext) -> None:
     query = update.callback_query
+    if not query or not query.data or not update.effective_user:
+        return
     await query.answer()
     entry_id = uuid.UUID(query.data.split(":", 1)[1])
 
     async with get_session() as session:
-        entry = await get_entry_by_id(session, entry_id)
+        db_user = await get_user_by_telegram_id(session, update.effective_user.id)
+        if not db_user:
+            await query.edit_message_text(ENTRY_VANISHED)
+            return
+        entry = await get_entry_by_id(session, entry_id, db_user.id)
         if not entry:
             await query.edit_message_text(ENTRY_VANISHED)
             return
-        deleted = await delete_entry(session, entry_id)
+        deleted = await delete_entry(session, entry_id, db_user.id)
         logger.info("delete_callback entry_id=%s deleted=%s", entry_id, deleted)
 
     if deleted:

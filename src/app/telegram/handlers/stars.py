@@ -122,7 +122,8 @@ async def star_unstar_callback(update: Update, context: CallbackContext) -> None
     page = int(parts[2])
 
     async with get_session() as session:
-        await star_entry(session, entry_id, starred=False)
+        db_user = await _resolve_user(session, update)
+        await star_entry(session, entry_id, db_user.id, starred=False)
         await session.commit()
 
     async with get_session() as session:

@@ -147,9 +147,9 @@ class TestDeleteEntry:
     async def test_deletes_existing_entry(self):
         session = AsyncMock()
         entry = _new_entry()
-        session.get = AsyncMock(return_value=entry)
+        session.execute = AsyncMock(return_value=_make_result(scalar_one_or_none=entry))
 
-        result = await db.delete_entry(session, entry.id)
+        result = await db.delete_entry(session, entry.id, entry.user_id)
 
         assert result is True
         session.delete.assert_called_once_with(entry)
@@ -158,9 +158,9 @@ class TestDeleteEntry:
     @pytest.mark.asyncio
     async def test_returns_false_when_entry_not_found(self):
         session = AsyncMock()
-        session.get = AsyncMock(return_value=None)
+        session.execute = AsyncMock(return_value=_make_result(scalar_one_or_none=None))
 
-        result = await db.delete_entry(session, uuid.uuid4())
+        result = await db.delete_entry(session, uuid.uuid4(), uuid.uuid4())
 
         assert result is False
         session.delete.assert_not_called()
@@ -171,9 +171,9 @@ class TestStarEntry:
     async def test_sets_star_to_true(self):
         session = AsyncMock()
         entry = _new_entry(starred=False)
-        session.get = AsyncMock(return_value=entry)
+        session.execute = AsyncMock(return_value=_make_result(scalar_one_or_none=entry))
 
-        result = await db.star_entry(session, entry.id, starred=True)
+        result = await db.star_entry(session, entry.id, entry.user_id, starred=True)
 
         assert result is True
         assert entry.starred is True
@@ -182,9 +182,9 @@ class TestStarEntry:
     async def test_sets_star_to_false(self):
         session = AsyncMock()
         entry = _new_entry(starred=True)
-        session.get = AsyncMock(return_value=entry)
+        session.execute = AsyncMock(return_value=_make_result(scalar_one_or_none=entry))
 
-        result = await db.star_entry(session, entry.id, starred=False)
+        result = await db.star_entry(session, entry.id, entry.user_id, starred=False)
 
         assert result is True
         assert entry.starred is False
@@ -192,9 +192,9 @@ class TestStarEntry:
     @pytest.mark.asyncio
     async def test_returns_false_when_entry_not_found(self):
         session = AsyncMock()
-        session.get = AsyncMock(return_value=None)
+        session.execute = AsyncMock(return_value=_make_result(scalar_one_or_none=None))
 
-        result = await db.star_entry(session, uuid.uuid4(), starred=True)
+        result = await db.star_entry(session, uuid.uuid4(), uuid.uuid4(), starred=True)
 
         assert result is False
 
@@ -634,18 +634,18 @@ class TestGetEntryById:
     async def test_returns_entry_when_found(self):
         session = AsyncMock()
         entry = _new_entry()
-        session.get = AsyncMock(return_value=entry)
+        session.execute = AsyncMock(return_value=_make_result(scalar_one_or_none=entry))
 
-        result = await db.get_entry_by_id(session, entry.id)
+        result = await db.get_entry_by_id(session, entry.id, entry.user_id)
 
         assert result is entry
 
     @pytest.mark.asyncio
     async def test_returns_none_when_not_found(self):
         session = AsyncMock()
-        session.get = AsyncMock(return_value=None)
+        session.execute = AsyncMock(return_value=_make_result(scalar_one_or_none=None))
 
-        result = await db.get_entry_by_id(session, uuid.uuid4())
+        result = await db.get_entry_by_id(session, uuid.uuid4(), uuid.uuid4())
 
         assert result is None
 

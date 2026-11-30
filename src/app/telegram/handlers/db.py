@@ -27,6 +27,14 @@ async def get_session() -> AsyncGenerator[AsyncSession]:
             raise
 
 
+async def get_user_by_telegram_id(
+    session: AsyncSession,
+    telegram_id: int,
+) -> User | None:
+    result = await session.execute(select(User).where(User.telegram_id == telegram_id))
+    return result.scalar_one_or_none()
+
+
 async def get_or_create_user(
     session: AsyncSession,
     telegram_id: int,
@@ -99,8 +107,15 @@ async def get_random_entry(
 async def get_entry_by_id(
     session: AsyncSession,
     entry_id: uuid.UUID,
+    user_id: uuid.UUID,
 ) -> GratitudeEntry | None:
-    return await session.get(GratitudeEntry, entry_id)
+    result = await session.execute(
+        select(GratitudeEntry).where(
+            GratitudeEntry.id == entry_id,
+            GratitudeEntry.user_id == user_id,
+        )
+    )
+    return result.scalar_one_or_none()
 
 
 async def get_entries(
@@ -188,8 +203,9 @@ async def count_entries_filtered(
 async def delete_entry(
     session: AsyncSession,
     entry_id: uuid.UUID,
+    user_id: uuid.UUID,
 ) -> bool:
-    entry = await session.get(GratitudeEntry, entry_id)
+    entry = await get_entry_by_id(session, entry_id, user_id)
     logger.info("delete_entry entry_id=%s found=%s", entry_id, entry is not None)
     if entry:
         await session.delete(entry)
@@ -202,9 +218,10 @@ async def delete_entry(
 async def star_entry(
     session: AsyncSession,
     entry_id: uuid.UUID,
+    user_id: uuid.UUID,
     starred: bool = True,
 ) -> bool:
-    entry = await session.get(GratitudeEntry, entry_id)
+    entry = await get_entry_by_id(session, entry_id, user_id)
     if entry:
         entry.starred = starred
         await session.flush()

@@ -1,3 +1,5 @@
+import uuid
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackContext
 
@@ -6,6 +8,7 @@ from app.telegram.handlers.db import (
     get_or_create_user,
     get_random_entry,
     get_session,
+    get_user_by_telegram_id,
 )
 from app.telegram.messages import (
     EMOJI_DELETE,
@@ -59,30 +62,21 @@ async def surprise_callback(update: Update, context: CallbackContext) -> None:
     query = update.callback_query
     await query.answer()
 
-    entry_id = query.data.split(":", 1)[1] if query.data else ""
+    if not query.data or not query.from_user:
+        return
+    entry_id = uuid.UUID(query.data.split(":", 1)[1])
 
     async with get_session() as session:
-        entry = await get_entry_by_id(session, entry_id)
+        db_user = await get_user_by_telegram_id(session, query.from_user.id)
+        if not db_user:
+            await query.answer(ENTRY_VANISHED)
+            return
+        entry = await get_entry_by_id(session, entry_id, db_user.id)
+        tz = db_user.timezone or "UTC+8"
 
     if not entry:
         await query.answer(ENTRY_VANISHED)
         return
-
-    tz = "UTC+8"
-    try:
-        from app.telegram.handlers.db import get_or_create_user as _gu
-
-        async with get_session() as s:
-            db_user = await _gu(
-                s,
-                telegram_id=query.from_user.id,
-                username=query.from_user.username,
-                first_name=query.from_user.first_name,
-                last_name=query.from_user.last_name,
-            )
-            tz = db_user.timezone or "UTC+8"
-    except Exception:
-        pass
 
     date_str = format_entry_date_local(entry.created_at, tz)
     text = f'{SURPRISE_PREFIX}"{_escape_md(entry.content)}"\n\n_{_escape_md(date_str)}_'
