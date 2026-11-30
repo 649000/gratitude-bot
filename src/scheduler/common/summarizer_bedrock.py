@@ -1,5 +1,8 @@
+import asyncio
 from datetime import date
+from typing import Any
 
+import boto3
 from aws_lambda_powertools import Logger
 
 from scheduler.common.models import GratitudeEntry, User
@@ -18,8 +21,9 @@ _MAX_TOKENS = 5000
 
 
 class BedrockSummarizer(DigestSummarizer):
-    def __init__(self, model_id: str):
+    def __init__(self, model_id: str, client: Any | None = None) -> None:
         self.model_id = model_id
+        self._client = client if client is not None else boto3.client("bedrock-runtime")
 
     async def summarize(
         self,
@@ -62,11 +66,7 @@ class BedrockSummarizer(DigestSummarizer):
         }
 
     def _converse(self, prompt: str, tool_config: dict) -> dict:
-        import boto3
-
-        client = boto3.client("bedrock-runtime")
-
-        response = client.converse(
+        response = self._client.converse(
             modelId=self.model_id,
             messages=[
                 {"role": "user", "content": [{"text": prompt}]},
@@ -123,7 +123,7 @@ class BedrockSummarizer(DigestSummarizer):
             "toolChoice": {"tool": {"name": "write_intro_themes"}},
         }
 
-        return self._converse(prompt, tool_config)
+        return await asyncio.to_thread(self._converse, prompt, tool_config)
 
     async def _call_annotations(
         self,
@@ -164,7 +164,7 @@ class BedrockSummarizer(DigestSummarizer):
             "toolChoice": {"tool": {"name": "write_annotations"}},
         }
 
-        return self._converse(prompt, tool_config)
+        return await asyncio.to_thread(self._converse, prompt, tool_config)
 
     def _build_intro_themes_prompt(
         self,

@@ -1,9 +1,11 @@
 import uuid
 from datetime import date, datetime
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from scheduler.common.models import GratitudeEntry, User
+from scheduler.common.summarizer_bedrock import BedrockSummarizer
 from scheduler.common.summarizer_local import LocalSummarizer
 
 
@@ -249,3 +251,92 @@ class TestSummarizeFull:
         assert len(result["entries"]) == 1
         assert isinstance(result["intro"], str)
         assert isinstance(result["body"], str)
+
+
+class TestBedrockSummarizer:
+    @pytest.mark.asyncio
+    async def test_reuses_boto3_client_across_calls(self):
+        entry = _entry("Grateful for coffee")
+        user = _user()
+        mock_client = MagicMock()
+        mock_client.converse.side_effect = [
+            {
+                "stopReason": "tool_use",
+                "output": {
+                    "message": {
+                        "content": [
+                            {
+                                "toolUse": {
+                                    "input": {
+                                        "intro": "Warm intro.",
+                                        "themes": ["daily joys"],
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+            },
+            {
+                "stopReason": "tool_use",
+                "output": {
+                    "message": {
+                        "content": [
+                            {
+                                "toolUse": {
+                                    "input": {
+                                        "annotations": [
+                                            {"entry_id": str(entry.id), "label": "daily joy"}
+                                        ]
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+            },
+        ]
+
+        with patch(
+            "scheduler.common.summarizer_bedrock.boto3.client", return_value=mock_client
+        ) as mock_ctor:
+            bedrock = BedrockSummarizer(model_id="anthropic.claude-test")
+            result = await bedrock.summarize(
+                user=user,
+                digest_type="weekly",
+                period_start=date(2025, 7, 14),
+                period_end=date(2025, 7, 20),
+                highlights=[entry],
+            )
+
+        mock_ctor.assert_called_once_with("bedrock-runtime")
+        assert mock_client.converse.call_count == 2
+        assert result["intro"] == "Warm intro."
+        assert "daily joy" in result["body"]
+
+    @pytest.mark.asyncio
+    async def test_offloads_converse_to_thread(self):
+        entry = _entry("Grateful for sunshine")
+        user = _user()
+        mock_client = MagicMock()
+        bedrock = BedrockSummarizer(model_id="anthropic.claude-test", client=mock_client)
+
+        with patch(
+            "scheduler.common.summarizer_bedrock.asyncio.to_thread",
+            side_effect=[
+                {"intro": "Thread intro.", "themes": ["nature"]},
+                {"annotations": []},
+            ],
+        ) as mock_to_thread:
+            result = await bedrock.summarize(
+                user=user,
+                digest_type="weekly",
+                period_start=date(2025, 7, 14),
+                period_end=date(2025, 7, 20),
+                highlights=[entry],
+            )
+
+        assert mock_to_thread.call_count == 2
+        assert mock_to_thread.call_args_list[0].args[0] == bedrock._converse
+        assert mock_to_thread.call_args_list[1].args[0] == bedrock._converse
+        assert result["intro"] == "Thread intro."
