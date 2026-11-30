@@ -7,6 +7,8 @@ stay consistent and easy to audit.
 import re
 from datetime import timedelta
 
+from shared.timezone import parse_utc_offset_minutes as _parse_utc_offset_minutes
+
 # ── Brand emoji ──────────────────────────────────
 EMOJI_JAR = "\U0001fad9"
 EMOJI_SPARKLES = "\u2728"
@@ -214,18 +216,6 @@ FALLBACK_PROMPT = "What are you grateful for today?"
 def _escape_md(text: str) -> str:
     """Escape Telegram MarkdownV1 special characters in inline text."""
     return re.sub(r"([_*\[\]()~`>#+\-=|{}])", r"\\\1", text)
-
-
-def _parse_utc_offset_minutes(tz_str: str) -> int:
-    if tz_str == "UTC":
-        return 0
-    offset = tz_str[3:]
-    if ":" in offset:
-        hours_str, minutes_str = offset.split(":")
-        hours = int(hours_str)
-        minutes = int(minutes_str)
-        return hours * 60 + (minutes if hours >= 0 else -minutes)
-    return int(offset) * 60
 
 
 def format_entry_date(dt):

@@ -1,7 +1,6 @@
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
-import pytz
 from aws_lambda_powertools import Logger
 from sqlalchemy import select
 
@@ -9,6 +8,7 @@ from scheduler.common.database import async_session_factory
 from scheduler.common.models import GratitudeEntry, ScheduledMessage, User
 from scheduler.common.scoring import select_highlights
 from scheduler.common.summarizer import DigestSummarizer, get_summarizer
+from shared.timezone import local_date_range_bounds_utc, parse_user_timezone
 
 logger = Logger(service="digest-builder")
 
@@ -27,26 +27,8 @@ _MONTHLY_N = 8
 _YEARLY_N = 12
 
 
-def _parse_utc_offset(tz_str: str) -> int:
-    if tz_str == "UTC":
-        return 0
-    offset = tz_str[3:]
-    if ":" in offset:
-        hours_str, minutes_str = offset.split(":")
-        hours = int(hours_str)
-        minutes = int(minutes_str)
-        return hours * 60 + (minutes if hours >= 0 else -minutes)
-    return int(offset) * 60
-
-
 def _get_period(digest_type: str, user_tz: str) -> tuple[date, date]:
-    utc = pytz.UTC
-    now_utc = datetime.now(utc)
-    offset_minutes = _parse_utc_offset(user_tz)
-    tz = __import__("datetime", fromlist=["timezone"]).timezone(
-        __import__("datetime", fromlist=["timedelta"]).timedelta(minutes=offset_minutes)
-    )
-    user_now = now_utc.astimezone(tz)
+    user_now = datetime.now(UTC).astimezone(parse_user_timezone(user_tz))
     today = user_now.date()
 
     if digest_type == "weekly":
@@ -82,7 +64,7 @@ async def build_and_store_digest(
     start_date, end_date = _get_period(digest_type, user.timezone)
 
     async with async_session_factory() as session:
-        entries = await _query_entries(session, user.id, start_date, end_date)
+        entries = await _query_entries(session, user.id, start_date, end_date, user.timezone)
 
         if not entries:
             logger.debug("No entries for user %s in period %s–%s", user.id, start_date, end_date)
@@ -142,17 +124,21 @@ async def build_and_store_digest(
         return msg
 
 
-async def _query_entries(session, user_id: UUID, start: date, end: date):
-    utc = pytz.UTC
-    start_dt = utc.localize(datetime(start.year, start.month, start.day, 0, 0, 0))
-    end_dt = utc.localize(datetime(end.year, end.month, end.day, 23, 59, 59))
+async def _query_entries(
+    session,
+    user_id: UUID,
+    start: date,
+    end: date,
+    user_tz: str = "UTC",
+):
+    start_dt, end_dt = local_date_range_bounds_utc(start, end, user_tz)
 
     result = await session.execute(
         select(GratitudeEntry)
         .where(
             GratitudeEntry.user_id == user_id,
             GratitudeEntry.created_at >= start_dt,
-            GratitudeEntry.created_at <= end_dt,
+            GratitudeEntry.created_at < end_dt,
         )
         .order_by(GratitudeEntry.created_at.desc())
     )

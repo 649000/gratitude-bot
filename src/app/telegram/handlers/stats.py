@@ -18,18 +18,19 @@ from app.telegram.messages import (
     STATS_TEMPLATE,
     format_digest_date,
 )
+from shared.timezone import parse_user_timezone
 
 
-def _week_range():
-    now = datetime.now(UTC)
+def _week_range(user_tz: str = "UTC") -> datetime:
+    now = datetime.now(UTC).astimezone(parse_user_timezone(user_tz))
     monday = now - timedelta(days=now.weekday())
-    return monday.replace(hour=0, minute=0, second=0, microsecond=0)
+    return monday.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 
-def _month_range():
-    now = datetime.now(UTC)
+def _month_range(user_tz: str = "UTC") -> datetime:
+    now = datetime.now(UTC).astimezone(parse_user_timezone(user_tz))
     first = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return first
+    return first.astimezone(UTC)
 
 
 async def stats_command(update: Update, context: CallbackContext) -> None:
@@ -42,9 +43,10 @@ async def stats_command(update: Update, context: CallbackContext) -> None:
             first_name=user.first_name,
             last_name=user.last_name,
         )
+        user_tz = db_user.timezone or "UTC+8"
         total = await get_entry_count(session, db_user.id)
-        week = await get_entry_count_range(session, db_user.id, _week_range())
-        month = await get_entry_count_range(session, db_user.id, _month_range())
+        week = await get_entry_count_range(session, db_user.id, _week_range(user_tz))
+        month = await get_entry_count_range(session, db_user.id, _month_range(user_tz))
         starred = await get_starred_count(session, db_user.id)
         streak = await get_streak(session, db_user.id)
         first = await get_first_entry_date(session, db_user.id)

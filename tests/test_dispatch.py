@@ -9,12 +9,12 @@ from scheduler.common.models import GratitudeEntry, ScheduledMessage
 from scheduler.dispatcher.dispatch import (
     _in_daytime_window,
     _in_evening_window,
-    _parse_utc_offset,
     _user_local_date,
     _user_local_hour,
     build_sqs_payload_for_digest,
     build_sqs_payload_from_entry,
 )
+from shared.timezone import parse_utc_offset_minutes as _parse_utc_offset
 
 
 def _entry(content="Test entry", starred=False, created_at=None):

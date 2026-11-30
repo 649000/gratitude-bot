@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.telegram.messages import EMOJI_GIFT, EMOJI_JAR
 from scheduler.common.database import async_session_factory
 from scheduler.common.models import GratitudeEntry, ScheduledMessage, User, UserPreference
+from shared.timezone import parse_user_timezone
 
 logger = Logger(service="dispatcher")
 
@@ -32,31 +33,14 @@ def _get_sqs_client() -> Any:
     return boto3.client("sqs")
 
 
-def _parse_utc_offset(tz_str: str) -> int:
-    if tz_str == "UTC":
-        return 0
-    offset = tz_str[3:]
-    if ":" in offset:
-        hours_str, minutes_str = offset.split(":")
-        hours = int(hours_str)
-        minutes = int(minutes_str)
-        return hours * 60 + (minutes if hours >= 0 else -minutes)
-    return int(offset) * 60
-
-
 def _user_local_hour(user_tz: str) -> int:
     now_utc = datetime.now(UTC)
-    offset_minutes = _parse_utc_offset(user_tz)
-    user_offset = timedelta(minutes=offset_minutes)
-    user_now = now_utc + user_offset
-    return user_now.hour
+    return now_utc.astimezone(parse_user_timezone(user_tz)).hour
 
 
 def _user_local_date(user_tz: str) -> datetime:
     now_utc = datetime.now(UTC)
-    offset_minutes = _parse_utc_offset(user_tz)
-    user_offset = timedelta(minutes=offset_minutes)
-    user_now = now_utc + user_offset
+    user_now = now_utc.astimezone(parse_user_timezone(user_tz))
     return user_now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
@@ -100,12 +84,13 @@ async def _get_users_for_reminders() -> list[User]:
 
 async def _has_entry_today(session: AsyncSession, user_id: UUID, user_tz: str) -> bool:
     local_start = _user_local_date(user_tz)
-    local_end = local_start + timedelta(days=1)
+    start_utc = local_start.astimezone(UTC)
+    end_utc = (local_start + timedelta(days=1)).astimezone(UTC)
     result = await session.execute(
         select(func.count()).where(
             GratitudeEntry.user_id == user_id,
-            GratitudeEntry.created_at >= local_start,
-            GratitudeEntry.created_at < local_end,
+            GratitudeEntry.created_at >= start_utc,
+            GratitudeEntry.created_at < end_utc,
         )
     )
     return result.scalar() > 0
@@ -261,7 +246,7 @@ async def dispatch_reminders(queue_url: str) -> dict:
             "parse_mode": "Markdown",
         }
         try:
-            msg_id = f"reminder:{user.id}:{datetime.now(UTC).date()}"
+            msg_id = f"reminder:{user.id}:{_user_local_date(user.timezone).date()}"
             _send_to_sqs(sqs, queue_url, json.dumps(payload), msg_id)
             logger.info("Sent reminder to user %s (chat_id=%s)", user.id, user.telegram_id)
             sent += 1
