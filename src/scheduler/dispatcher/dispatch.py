@@ -111,13 +111,13 @@ def build_sqs_payload_from_entry(
     chat_id: int,
     prefix: str = "",
 ) -> str:
-    from app.telegram.messages import EMOJI_DELETE, EMOJI_STAR, format_entry_date
+    from app.telegram.messages import EMOJI_DELETE, EMOJI_STAR, _escape_md, format_entry_date
 
     date_str = format_entry_date(entry.created_at)
     star_label = f"{EMOJI_STAR} Unstar" if entry.starred else f"{EMOJI_STAR} Star"
     entry_lines = [
-        f'{prefix}"{entry.content}"',
-        f"_{date_str}_",
+        f'{prefix}"{_escape_md(entry.content)}"',
+        f"_{_escape_md(date_str)}_",
     ]
     text = "\n\n".join(entry_lines)
 

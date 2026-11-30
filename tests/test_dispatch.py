@@ -209,6 +209,17 @@ class TestBuildSqsPayloadFromEntry:
         data = json.loads(payload)
         assert data["parse_mode"] == "Markdown"
 
+    def test_escapes_markdown_special_characters_in_content(self):
+        entry = _entry("Grateful for my_var, *stars*, `code`, and [links]")
+
+        payload = build_sqs_payload_from_entry(entry, chat_id=12345)
+
+        data = json.loads(payload)
+        assert r"my\_var" in data["text"]
+        assert r"\*stars\*" in data["text"]
+        assert r"\`code\`" in data["text"]
+        assert r"\[links\]" in data["text"]
+
 
 class TestBuildSqsPayloadForDigest:
     def test_includes_message_text(self):

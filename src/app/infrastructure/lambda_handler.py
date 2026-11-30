@@ -49,4 +49,4 @@ def _handle_sqs(event: dict, _context: object) -> dict:
         return result
     except Exception:
         logger.exception("SQS batch handler crashed")
-        return {"status": "error", "records_processed": 0}
+        raise
