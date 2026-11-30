@@ -22,6 +22,13 @@ variable "telegram_bot_token" {
   sensitive   = true
 }
 
+variable "telegram_webhook_secret" {
+  description = "Telegram webhook secret token"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "lambda_memory_size" {
   description = "Lambda memory in MB"
   type        = number

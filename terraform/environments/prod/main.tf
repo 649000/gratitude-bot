@@ -16,11 +16,12 @@ module "sqs" {
 module "ssm" {
   source = "../../modules/ssm"
 
-  project_name       = local.project_name
-  environment        = var.environment
-  telegram_bot_token = var.telegram_bot_token
-  database_url       = var.database_url
-  tags               = local.common_tags
+  project_name            = local.project_name
+  environment             = var.environment
+  telegram_bot_token      = var.telegram_bot_token
+  telegram_webhook_secret = var.telegram_webhook_secret
+  database_url            = var.database_url
+  tags                    = local.common_tags
 }
 
 module "webhook_lambda" {

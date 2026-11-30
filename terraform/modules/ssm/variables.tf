@@ -14,6 +14,13 @@ variable "telegram_bot_token" {
   sensitive   = true
 }
 
+variable "telegram_webhook_secret" {
+  description = "Telegram webhook secret token"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "database_url" {
   description = "Database connection URL"
   type        = string

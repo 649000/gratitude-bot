@@ -153,6 +153,7 @@ jobs:
           TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN || secrets.TP_API_TOKEN || secrets.TF_TOKEN }}
           TF_VAR_database_url: ${{ secrets.DATABASE_URL }}
           TF_VAR_telegram_bot_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TF_VAR_telegram_webhook_secret: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
         run: |
           terraform init
           terraform apply -auto-approve
